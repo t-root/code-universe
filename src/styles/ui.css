@@ -1,0 +1,391 @@
+/* -----------------------------------------------------------
+   CODE_UNIVERSE // UI
+   2D on top of the 3D cloud: the search bar (top centre) and the
+   focused node with its parents and children (FocusView).
+   ----------------------------------------------------------- */
+
+.app {
+  position: fixed;
+  inset: 0;
+  background: var(--bg);
+  overflow: hidden;
+}
+
+/* Any screen taller than it is wide: the one (landscape) layout, a quarter
+   turn clockwise, so its long side runs across (utils/screenRotation.js). */
+.app.is-rotated {
+  inset: auto;
+  top: 0;
+  left: 100vw;
+  width: 100vh;
+  width: 100dvh;
+  height: 100vw;
+  transform-origin: top left;
+  transform: rotate(90deg);
+}
+
+.canvas-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+
+.search-bar {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: min(420px, calc(100vw - 24px));
+  padding: 6px 10px;
+  border: var(--border);
+  background: var(--bg);
+  transition: border-width 120ms linear;
+}
+
+.search-bar.is-focused {
+  border-width: 2px;
+  padding: 5px 9px;
+}
+
+.search-bar__prompt {
+  font-family: var(--font);
+  font-size: 14px;
+}
+
+.search-bar__input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-family: var(--font);
+  font-size: 13px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.search-bar__input:focus {
+  border: 0;
+  padding: 0;
+}
+
+.search-bar__btn {
+  flex-shrink: 0;
+  font-family: var(--font);
+  font-size: 11px;
+  padding: 2px 6px;
+}
+
+.search-bar__btn.is-on {
+  background: var(--fg);
+  color: var(--bg);
+}
+
+.search-bar__error {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  margin: 0;
+  padding: 3px 6px;
+  border: var(--border);
+  background: var(--bg);
+  font-family: var(--font);
+  font-size: 10px;
+  word-break: break-word;
+}
+
+/* A phone on its side leaves the page only ~375px tall (the screen's
+   width): a slimmer bar, closer to the edge, leaves the keywords (which keep
+   clear of it) more room. */
+@media (max-width: 500px) {
+  .app.is-rotated .search-bar {
+    top: 6px;
+    width: min(300px, calc(100dvh - 24px));
+    padding: 3px 8px;
+  }
+  .app.is-rotated .search-bar.is-focused {
+    padding: 2px 7px;
+  }
+  .app.is-rotated .search-bar__prompt {
+    font-size: 12px;
+  }
+  .app.is-rotated .search-bar__input {
+    font-size: 11px;
+  }
+  .app.is-rotated .search-bar__btn {
+    font-size: 10px;
+    padding: 3px 6px;
+  }
+}
+
+@media (max-width: 720px) {
+  .search-bar {
+    top: 12px;
+  }
+  .search-bar__btn {
+    padding: 6px 8px;   /* bigger touch targets */
+  }
+}
+
+/* ---- Focus view (components/ui/FocusView.jsx): flat, over the cloud. ---- */
+
+.focus-view {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  overflow: hidden;
+  /* The cloud behind stays draggable; only the labels take clicks. */
+  pointer-events: none;
+}
+
+.focus-view__stage {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: top left;
+}
+
+.focus-view__wires {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+}
+
+.trace__line,
+.trace__spark {
+  fill: none;
+  stroke: var(--c);
+  stroke-linejoin: miter;
+  vector-effect: non-scaling-stroke;
+}
+
+.trace__line {
+  stroke-width: var(--w, 1.2);
+  opacity: 0.38;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: fv-grow 0.4s ease-out var(--d) forwards;
+  transition: opacity 120ms linear;
+}
+
+/* A streak of current running from parent to child. */
+.trace__spark {
+  stroke: color-mix(in srgb, var(--c) 55%, #ffffff);
+  stroke-width: 2;
+  stroke-dasharray: 0.07 0.93;
+  stroke-dashoffset: 1;
+  opacity: 0;
+  animation: fv-spark var(--speed, 2.6s) linear calc(var(--d) + 0.4s) infinite;
+}
+
+/* A via: a little hexagonal pad where a trace changes layer. */
+.trace__via {
+  fill: #000;
+  stroke: var(--c);
+  stroke-width: 1.2;
+  stroke-linejoin: miter;
+  vector-effect: non-scaling-stroke;
+  opacity: 0;
+  animation: fv-in 0.25s ease-out calc(var(--d) + 0.35s) forwards;
+}
+
+.trace.is-hot .trace__line {
+  opacity: 1;
+}
+
+@keyframes fv-grow {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes fv-spark {
+  0% {
+    stroke-dashoffset: 1;
+    opacity: 0.9;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0.9;
+  }
+}
+
+.fv-node {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 2px 4px;
+  border: 0;
+  background: transparent;
+  color: var(--c);
+  text-align: left;
+  text-transform: none;
+  letter-spacing: 0;
+  white-space: nowrap;
+  line-height: 1.05;
+  transform-origin: top left;
+  pointer-events: auto;
+  opacity: 0;
+  animation: fv-in 0.25s ease-out var(--d, 0s) forwards;
+}
+
+.fv-node:hover,
+.fv-node:focus-visible {
+  background: transparent;
+  color: #d9ffe6;
+  border: 0;
+  padding: 2px 4px;
+}
+
+.fv-node__title {
+  font-size: 17px;
+}
+
+.fv-node__badge {
+  margin-top: 3px;
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  color: var(--c);
+  opacity: 0.75;
+}
+
+.fv-node--child.is-left {
+  align-items: flex-end;
+  text-align: right;
+}
+
+.fv-node--parent {
+  align-items: center;
+  text-align: center;
+}
+
+.fv-node--parent .fv-node__title {
+  font-size: 20px;
+}
+
+.fv-node--focus {
+  align-items: center;
+  text-align: center;
+  color: #d9ffe6;
+  pointer-events: none;
+  animation-duration: 0.3s;
+}
+
+.fv-node--focus .fv-node__title {
+  font-size: 54px;
+  line-height: 1;
+}
+
+.fv-node--focus .fv-node__badge {
+  margin-top: 6px;
+  font-size: 15px;
+  opacity: 1;
+}
+
+@keyframes fv-in {
+  from {
+    opacity: 0;
+    translate: 0 4px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+/* Pinned to the bottom edge of the screen, centred (FocusView NAV_H keeps
+   the children clear of it). */
+.fv-nav {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  z-index: 1;
+  display: flex;
+  gap: 28px;
+  transform: translateX(-50%);
+  pointer-events: auto;
+  opacity: 0;
+  animation: fv-in 0.25s ease-out 0.2s forwards;
+}
+
+.fv-nav button {
+  padding: 2px 4px;
+  border: 0;
+  background: transparent;
+  font-size: 12px;
+}
+
+/* No box: hovering only lights the text up. */
+.fv-nav button:hover,
+.fv-nav button:focus,
+.fv-nav button:focus-visible {
+  background: transparent;
+  border: 0;
+  padding: 2px 4px;
+  outline: none;
+}
+
+.fv-nav button:hover:not(:disabled),
+.fv-nav button:focus-visible {
+  color: #d9ffe6;
+}
+
+.fv-nav button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+/* Laid out, never shown: the parents stand in 3D. */
+.fv-node--ghost {
+  visibility: hidden;
+  pointer-events: none;
+  animation: none;
+}
+
+/* Related nodes under the focus: a label in corner brackets. */
+.fv-node--related {
+  align-items: center;
+  text-align: center;
+  color: color-mix(in srgb, var(--c) 55%, transparent);
+}
+
+.fv-node--related .fv-node__title {
+  font-size: 8px;
+}
+
+.fv-node--related .fv-node__badge {
+  margin-top: 1px;
+  font-size: 5px;
+  opacity: 0.6;
+}
+
+/* Their traces stay in the background until hovered. */
+.trace--rel .trace__line {
+  opacity: 0.18;
+}
+
+.trace--rel .trace__spark {
+  stroke-width: 1.4;
+}
+
+.rel-frame {
+  fill: none;
+  stroke: var(--c);
+  stroke-width: 0.9;
+  stroke-opacity: 0.45;
+  stroke-linecap: square;
+  vector-effect: non-scaling-stroke;
+  opacity: 0;
+  animation: fv-in 0.25s ease-out var(--d) forwards;
+}
+
+.rel-frame.is-hot {
+  stroke: #d9ffe6;
+  stroke-opacity: 1;
+}
